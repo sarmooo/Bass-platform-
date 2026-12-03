@@ -100,6 +100,25 @@ export BASS_TEST_DB_URL=postgresql://user:pass@localhost:5432/bass
 pip install -e ".[dev,postgres]" && pytest -q
 ```
 
+## Run the behavior demos
+
+Reproducible, offline (SQLite) demonstrations of the platform's guarantees — each
+runs with just the core package, no server or external services:
+
+```bash
+make demo                 # all of them (from the repo root)
+make demo-chaos           # one: durable | chaos | ratelimit | cron | reliability
+# or directly:  cd reference && python -m scripts.demos [names...]
+```
+
+- **durable** — the invoice pipeline end-to-end, with the event log read back.
+- **chaos** — crash before the final checkpoint → resume → side effect happens
+  **exactly once** (replayed, not re-executed).
+- **ratelimit** — over-limit fires rejected (HTTP 429), per-tenant buckets.
+- **cron** — the 5-field matcher + once-per-minute firing dedup.
+- **reliability** — connector circuit breaker tripping, budget ceiling failing a
+  run closed, and the fail-closed policy engine (deny-by-default).
+
 ## Run the HTTP API
 
 ```bash
