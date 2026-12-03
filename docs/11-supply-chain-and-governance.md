@@ -117,3 +117,63 @@ once in the GitHub UI/API:
 2. The `production` environment + required reviewers + `KUBE_CONFIG`.
 3. (Optional) GitHub Advanced Security for code-scanning SARIF ingestion, if you
    want Trivy/Scorecard results in the Security tab rather than as artifacts.
+
+### Admin setup runbook (exact commands)
+
+Run these with an **admin-scoped** `gh` (your own account); a CI integration
+token cannot perform them.
+
+```bash
+R=sarmooo/Bass-platform-; B=claude/ai-automation-system-design-sya5ug
+
+# 1. Branch protection: required checks + code-owner review
+gh api -X PUT "repos/$R/branches/$B/protection" --input - <<'JSON'
+{
+  "required_status_checks": { "strict": true, "contexts": [
+    "Lint, types & unit tests (SQLite) (3.11)",
+    "Lint, types & unit tests (SQLite) (3.12)",
+    "Lint, types & unit tests (SQLite) (3.13)",
+    "Integration tests (real PostgreSQL)",
+    "Temporal durable execution",
+    "Build, smoke-test, load-test, sign & publish image",
+    "Helm lint, template & schema-validate",
+    "Helm chart unit tests",
+    "Validate docker-compose",
+    "docker-compose stack (Postgres-backed run)",
+    "Helm deploy to kind (migrate hook + rollback drill)",
+    "Python SAST (bandit)",
+    "Secret scanning (gitleaks)",
+    "OpenAPI spec in sync",
+    "terraform validate"
+  ]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": { "required_approving_review_count": 1, "require_code_owner_reviews": true },
+  "restrictions": null
+}
+JSON
+
+# 2. production environment (deploy approval gate), restricted to v* tags
+MYID=$(gh api user --jq .id)
+gh api -X PUT "repos/$R/environments/production" --input - <<JSON
+{ "reviewers": [ { "type": "User", "id": $MYID } ],
+  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+JSON
+gh api -X POST "repos/$R/environments/production/deployment-branch-policies" -f name='v*'
+
+# 3. Secrets (your values — never commit them)
+gh secret set KUBE_CONFIG --env production      # base64 kubeconfig -> enables real deploy
+gh secret set ANTHROPIC_API_KEY --repo "$R"     # enables the live-Claude path
+
+# 4. testpypi environment (then add a trusted publisher on test.pypi.org:
+#    owner sarmooo, repo Bass-platform-, workflow package.yml, environment testpypi)
+gh api -X PUT "repos/$R/environments/testpypi" >/dev/null
+
+# 5. Enable Pages (or UI: Settings -> Pages -> Source: GitHub Actions)
+gh api -X POST "repos/$R/pages" -f build_type=workflow
+
+# 6. Cut the first release once the gates are in place
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Leave the advisory checks (Scorecard, schemathesis, benchmarks) **off** the
+required list so a soft signal never blocks a merge.
