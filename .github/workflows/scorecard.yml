@@ -19,6 +19,10 @@ jobs:
   scorecard:
     name: Analyze supply-chain posture
     runs-on: ubuntu-latest
+    # Fully advisory: even a job-setup failure (e.g. the action's container image
+    # becoming unavailable) must never red the pipeline. The step-level
+    # continue-on-error can't catch a container-image pull in job setup.
+    continue-on-error: true
     permissions:
       id-token: write
     steps:
@@ -26,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Scorecard
-        uses: ossf/scorecard-action@v2.4.0
+        uses: ossf/scorecard-action@v2.6.0
         continue-on-error: true     # advisory — a low score must not red the pipeline
         with:
           results_file: scorecard.sarif
